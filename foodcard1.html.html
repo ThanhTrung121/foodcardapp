@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Anime Food Card</title>
+<style>
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg, #ffd6e0, #c2f0ff);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+}
+
+.container { text-align: center; position: relative; }
+
+.card {
+    width: 280px;
+    height: 380px;
+    margin: auto;
+    perspective: 1000px;
+}
+
+.card-inner {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    transition: transform 0.8s;
+    transform-style: preserve-3d;
+}
+
+.card.flipped .card-inner { transform: rotateY(180deg); }
+
+.card-face {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    backface-visibility: hidden;
+    border-radius: 20px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+.front { background: white; transform: rotateY(180deg); }
+.back { background: #ff9ecb; color: white; font-size: 50px; }
+
+.food { font-size: 20px; padding: 10px; }
+
+button {
+    margin-top: 10px;
+    padding: 10px 18px;
+    border-radius: 25px;
+    border: none;
+    background: #ff6b9d;
+    color: white;
+    font-size: 16px;
+}
+
+/* History Icon */
+.history-icon {
+    position: absolute;
+    top: -10px;
+    right: -10px;
+    font-size: 28px;
+    cursor: pointer;
+}
+
+/* Popup */
+.popup {
+    display: none;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: white;
+    width: 85%;
+    max-width: 320px;
+    border-radius: 20px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+    padding: 15px;
+    z-index: 10;
+}
+
+.popup h3 { margin-top: 0; }
+
+.popup-list {
+    max-height: 200px;
+    overflow-y: auto;
+    text-align: left;
+    font-size: 14px;
+}
+
+.close-btn {
+    text-align: right;
+    font-size: 18px;
+    cursor: pointer;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+    <div class="history-icon" onclick="openHistory()">📜</div>
+
+    <div class="card" id="card">
+        <div class="card-inner">
+            <div class="card-face back">🍱</div>
+            <div class="card-face front">
+                <div id="player"></div>
+                <div id="value"></div>
+                <div id="suit" style="font-size:40px;"></div>
+                <div class="food" id="food"></div>
+            </div>
+        </div>
+    </div>
+
+    <button id="drawBtn">🎲 Rút món</button>
+    <button id="resetBtn">🔄 Reset</button>
+</div>
+
+<!-- Popup History -->
+<div class="popup" id="historyPopup">
+    <div class="close-btn" onclick="closeHistory()">❌</div>
+    <h3>📜 Lịch sử món ăn</h3>
+    <div class="popup-list" id="popupList"></div>
+</div>
+
+<script>
+const foodData = {
+"A":{"♠":"Phở","♣":"Cơm sườn","♦":"Bánh ướt","♥":"Lẩu bò"},
+"2":{"♠":"Bún bò Huế","♣":"Hủ tiếu","♦":"Bánh bèo","♥":"BBQ nướng"},
+"3":{"♠":"Bún riêu","♣":"Cơm niêu","♦":"Bánh đúc","♥":"Gà nướng"},
+"4":{"♠":"Miến gà","♣":"Cơm cá kho","♦":"Bánh tráng nướng","♥":"Vịt quay"},
+"5":{"♠":"Cháo sườn","♣":"Cơm gà xối mỡ","♦":"Bánh tráng trộn","♥":"Hải sản"},
+"6":{"♠":"Bánh canh","♣":"Cơm chay","♦":"Bánh bột lọc","♥":"Gỏi cuốn"},
+"7":{"♠":"Bún mọc","♣":"Cơm cà ri","♦":"Bánh bao","♥":"Cơm bò lúc lắc"},
+"8":{"♠":"Mì Quảng","♣":"Bạn ăn như thế nào?","♦":"Bún đậu mắm tôm","♥":"Bún thang"},
+"9":{"♠":"Bún cá","♣":"Cơm thịt kho","♦":"Bún chả","♥":"Bánh căn"},
+"10":{"♠":"Bún chả cá","♣":"Bánh mì","♦":"Nem nướng","♥":"Cơm trộn"},
+"J":{"♠":"Bún mắm","♣":"Bánh xèo","♦":"Bánh khọt","♥":"Chả giò"},
+"Q":{"♠":"Cơm tấm","♣":"Bánh cuốn","♦":"Ốc các loại","♥":"Bánh hỏi"},
+"K":{"♠":"Cơm gà","♣":"Cơm chiên","♦":"Lẩu Thái","♥":"Lẩu hải sản"}
+};
+
+let deck=[];
+let historyList=[];
+let players=["Player 1","Player 2","Player 3"];
+let currentPlayer=0;
+
+function initDeck(){
+    deck=[];
+    for(let v in foodData){
+        for(let s of ["♠","♣","♦","♥"]){
+            deck.push({v,s,food:foodData[v][s]});
+        }
+    }
+}
+initDeck();
+
+function drawCard(){
+    if(deck.length===0){alert("Hết món rồi!");return;}
+    const cardEl=document.getElementById("card");
+    cardEl.classList.remove("flipped");
+
+    setTimeout(()=>{
+        const index=Math.floor(Math.random()*deck.length);
+        const card=deck.splice(index,1)[0];
+
+        document.getElementById("player").innerText=players[currentPlayer];
+        document.getElementById("value").innerText=card.v;
+        document.getElementById("suit").innerText=card.s;
+        document.getElementById("food").innerText=card.food;
+
+        historyList.unshift(card.food);
+        if(historyList.length>52) historyList.pop();
+
+        updatePopup();
+
+        cardEl.classList.add("flipped");
+        currentPlayer=(currentPlayer+1)%players.length;
+    },200);
+}
+
+function resetDeck(){
+    initDeck();
+    historyList=[];
+    updatePopup();
+}
+
+function openHistory(){
+    document.getElementById("historyPopup").style.display="block";
+}
+function closeHistory(){
+    document.getElementById("historyPopup").style.display="none";
+}
+function updatePopup(){
+    document.getElementById("popupList").innerHTML=historyList.map((f,i)=>`${i+1}. ${f}`).join("<br>");
+}
+
+document.getElementById("drawBtn").addEventListener("click", drawCard);
+document.getElementById("resetBtn").addEventListener("click", resetDeck);
+</script>
+
+</body>
+</html>
